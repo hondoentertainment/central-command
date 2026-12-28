@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    # The first branch is this repo's default and what Vercel ships.
+    branches: [codex/recommend-next-steps-for-site, main, master]
   pull_request:
-    branches: [main, master]
 
 jobs:
   lint:

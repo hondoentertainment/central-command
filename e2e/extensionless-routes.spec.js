@@ -13,6 +13,9 @@ const ROUTES = [
   { path: "/health", heading: /wellness and training tools/i },
   { path: "/admin", heading: /site update and maintenance tools/i },
   { path: "/profile", heading: /your command profile/i },
+  { path: "/tasks", heading: /tasks/i },
+  { path: "/projects", heading: /projects/i },
+  { path: "/status", heading: /repo status/i },
   { path: "/settings", heading: /preferences and appearance/i },
 ];
 

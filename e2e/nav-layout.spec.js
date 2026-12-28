@@ -1,30 +1,29 @@
 // @ts-check
 import { test, expect } from "@playwright/test";
 
-test.describe("Navigation layout variants", () => {
-  test("index uses sidebar navigation", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("domcontentloaded");
-    await expect(page.locator("#pageNav.page-nav--sidebar")).toBeVisible();
-    await expect(page.locator("#pageNav .sidebar-brand")).toBeVisible();
-    await expect(page.locator("#pageNav .page-nav__palette-btn")).toBeVisible();
-    await expect(page.locator("#pageNav [data-key='profile']")).toBeVisible();
-    await expect(page.locator("#pageNav [data-key='settings']")).toBeVisible();
-    await expect(page.locator("#pageNav [data-key='admin']")).toBeVisible();
-  });
-
-  for (const route of ["/registry.html", "/profile.html", "/settings.html", "/agents.html", "/music.html"]) {
-    test(`${route} uses header navigation`, async ({ page }) => {
+test.describe("Navigation", () => {
+  for (const route of ["/", "/registry.html", "/profile.html", "/settings.html", "/agents.html", "/music.html"]) {
+    test(`${route} shows the top bar`, async ({ page }) => {
       await page.goto(route);
-      await page.waitForLoadState("domcontentloaded");
-      await expect(page.locator(".content-header")).toBeVisible();
-      await expect(page.locator("#pageNav.page-nav--header")).toBeVisible();
-      await expect(page.locator("#pageNav .header-nav-links").first()).toBeVisible();
-      await expect(page.locator("#pageNav .page-nav__palette-btn")).toBeVisible();
-      await expect(page.locator("#pageNav .sidebar-brand")).toHaveCount(0);
-      await expect(page.locator("#pageNav [data-key='profile']")).toBeVisible();
-      await expect(page.locator("#pageNav [data-key='settings']")).toBeVisible();
-      await expect(page.locator("#pageNav [data-key='admin']")).toBeVisible();
+      const nav = page.locator("#pageNav");
+      await expect(nav.locator(".topbar__brand")).toBeVisible();
+      await expect(nav.locator("[data-action='open-palette']")).toBeVisible();
+      for (const key of ["tasks", "status", "registry", "profile", "settings", "admin"]) {
+        await expect(nav.locator(`[data-key='${key}']`)).toBeVisible();
+      }
+    });
+  }
+
+  for (const width of [960, 1100, 1280]) {
+    test(`every category is reachable from Browse at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/registry.html");
+      await page.locator(".topbar__browse > summary").click();
+      for (const key of ["agents", "sports", "parties"]) {
+        await expect(page.locator(`#pageNav [data-key='${key}']`)).toBeInViewport({ ratio: 1 });
+      }
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#pageNav [data-key='sports']")).toBeHidden();
     });
   }
 });

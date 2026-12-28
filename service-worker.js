@@ -1,4 +1,4 @@
-const CACHE_VERSION = 8;
+const CACHE_VERSION = 9;
 const CACHE_NAME = `central-command-v${CACHE_VERSION}`;
 
 const REMINDER_DB_NAME = "central-command.reminders";
@@ -28,6 +28,7 @@ const REWRITE_MAP = {
   "/settings": "/settings.html",
   "/projects": "/projects.html",
   "/tasks": "/tasks.html",
+  "/status": "/status.html",
 };
 
 const REWRITES = {};
@@ -56,6 +57,9 @@ const PRECACHE = [
   BASE + "/settings.html",
   BASE + "/projects.html",
   BASE + "/tasks.html",
+  BASE + "/status.html",
+  BASE + "/app-status.js",
+  BASE + "/lib/repo-status.js",
   BASE + "/app-tasks.js",
   BASE + "/lib/tasks.js",
   BASE + "/lib/task-reminders.js",
@@ -95,6 +99,13 @@ const PRECACHE = [
   BASE + "/lib/integrations.js",
   BASE + "/lib/command-palette.js",
   BASE + "/lib/theme.js",
+  BASE + "/lib/auth-policy.js",
+  BASE + "/lib/category-hub-page.js",
+  BASE + "/lib/confirm-dialog.js",
+  BASE + "/lib/firebase.js",
+  BASE + "/lib/hooks.js",
+  BASE + "/lib/keyboard-help.js",
+  BASE + "/sw-register.js",
   BASE + "/lib/auth-ui.js",
   BASE + "/data/presets.js",
   BASE + "/icons/icon-192.svg",
@@ -283,36 +294,29 @@ self.addEventListener("fetch", (event) => {
 
   if (!isStatic) return;
 
-  const altRequest = REWRITES[path] ? new Request(new URL(REWRITES[path], url.origin)) : null;
-
-  const isCodeAsset = /\.(js|css)$/i.test(path);
-
-  if (isCodeAsset) {
-    // Network-first for JS/CSS: ensures fresh code after deploys
-    event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => caches.match(event.request).then((cached) => cached || new Response("Offline", { status: 503 })))
-    );
-  } else {
-    // Cache-first for HTML, images, fonts, etc.
-    event.respondWith(
-      caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        if (altRequest) return caches.match(altRequest);
-        return fetch(event.request).then((response) => {
-          if (!response.ok) return response;
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          return response;
-        });
-      })
-    );
-  }
+  // Network first, so a deploy shows up on the next load; the cache covers offline use.
+  event.respondWith(networkFirst(event.request, REWRITES[path]));
 });
+
+async function networkFirst(request, rewrittenPath) {
+  try {
+    const response = await fetch(request);
+    if (response.ok && !response.redirected) {
+      const clone = response.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+    }
+    return response;
+  } catch {
+    const cached =
+      (await caches.match(request, { ignoreSearch: true })) ||
+      (rewrittenPath && (await caches.match(rewrittenPath)));
+    return cached ? withoutRedirectFlag(cached) : new Response("Offline", { status: 503 });
+  }
+}
+
+/** Browsers refuse to open a page from a stored response that was redirected. */
+function withoutRedirectFlag(response) {
+  if (!response.redirected) return response;
+  const { status, statusText, headers } = response;
+  return new Response(response.body, { status, statusText, headers });
+}

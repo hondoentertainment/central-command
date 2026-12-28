@@ -15,7 +15,7 @@ test.describe("Mobile navigation", () => {
 
     await expect(page.locator(".page-nav-bar.is-open #pageNav")).toBeVisible();
     await expect(page.locator("#pageNav [data-key='settings']")).toBeVisible();
-    await expect(page.locator("#pageNav .page-nav__palette-btn")).toBeVisible();
+    await expect(page.locator("#pageNav .topbar__search-btn")).toBeVisible();
   });
 
   test("hamburger menu: nav links and command palette button are visible and usable", async ({ page }) => {
@@ -31,19 +31,19 @@ test.describe("Mobile navigation", () => {
     await expect(nav).toBeVisible();
     await expect(nav.locator("[data-key='registry']")).toBeVisible();
     await expect(nav.locator("[data-key='profile']")).toBeVisible();
-    const paletteBtn = nav.locator(".page-nav__palette-btn");
+    const paletteBtn = nav.locator(".topbar__search-btn");
     await expect(paletteBtn).toBeVisible();
     await page.keyboard.press("Control+K");
     await expect(page.locator(".command-palette-overlay")).toBeVisible();
   });
 
-  test("home page on mobile viewport has sidebar nav and palette button in DOM (compact/collapsed ok)", async ({ page }) => {
+  test("home page opens the same menu, including Browse", async ({ page }) => {
     await page.setViewportSize(MOBILE_VIEWPORT);
     await page.goto("/");
-    await page.waitForLoadState("domcontentloaded");
-
-    await expect(page.locator("#pageNav.page-nav--sidebar")).toHaveCount(1);
-    await expect(page.locator("#pageNav .page-nav__palette-btn")).toHaveCount(1);
-    await expect(page.locator("#pageNav .sidebar-brand")).toHaveCount(1);
+    await page.locator(".page-nav__menu-btn").click();
+    await expect(page.locator("#pageNav [data-key='tasks']")).toBeVisible();
+    await page.locator(".topbar__browse > summary").click();
+    await page.locator("#pageNav [data-key='sports']").click();
+    await expect(page).toHaveURL(/sports/);
   });
 });

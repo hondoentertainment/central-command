@@ -11,6 +11,7 @@ Central Command keeps tools (URLs, local paths, app protocols), quick links, pre
 - **Command deck** — Full grid with search, category filters, and pinned tools
 - **Tool Registry** — Add, edit, and manage tools with custom URLs, icons, and shortcuts
 - **Category pages** — Sports, Games, Writing, Productivity, Agents, Music (Rolling Stone 500 → Spotify), and more
+- **Repo status** — `status.html` lists sites that are down, failing checks and open pull requests across your GitHub repos, and adds any live site to the deck. It reads the daily feed from [portfolio-ops](https://github.com/hondoentertainment/portfolio-ops) and keeps the last copy for offline use
 - **Starter packs** — Apply preset packs to quickly populate your deck
 - **Recent history** — Track recent launches for quick re-access
 - **Runbook** — Daily notes and runbook-style text stored locally
@@ -91,7 +92,7 @@ To have every push to `master` update the live Vercel site automatically:
 - **Unit tests:** `npm test` (runs `tests/*.test.js` with Node).
 - **E2E tests:** `npm run test:e2e` (Playwright; starts a static server automatically).
 
-On every push and pull request to `main`/`master`, the **CI** workflow runs both unit and E2E tests (see `.github/workflows/ci.yml`). Deploy workflows (GitHub Pages, Vercel) run after you push.
+On every pull request, and on pushes to `main`, `master` and the default branch `codex/recommend-next-steps-for-site`, the **CI** workflow runs lint, unit and E2E tests (see `.github/workflows/ci.yml`). Deploy workflows (GitHub Pages, Vercel) run after you push.
 
 ## E2E Tests
 
@@ -106,6 +107,8 @@ For debugging with the UI:
 ```bash
 npm run test:e2e:ui
 ```
+
+To use a Chromium that is already installed, set `CHROMIUM_PATH=/path/to/chromium`.
 
 Tests start a static server (`npx serve . -p 3000`) automatically. Ensure port 3000 is free, or run `npm run dev` first — Playwright will reuse an existing server. Fixture data is in `e2e/fixtures/sample-backup.json`.
 

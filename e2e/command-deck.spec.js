@@ -67,7 +67,8 @@ test.describe("Quick Add Tool", () => {
       await page.locator("#quickAddUrl").fill("https://example.com");
       await page.locator("#quickAddForm").evaluate((form) => form.requestSubmit());
 
-      // Tool should appear in grid
+      // The grid only draws rows in view, so narrow it to the new tool
+      await page.locator("#searchInput").fill("Test Tool");
       const toolCard = page.locator(".tool-card__title", { hasText: "Test Tool" });
       await expect(toolCard).toBeVisible();
     }
