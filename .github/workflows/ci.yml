@@ -57,6 +57,8 @@ jobs:
               - "styles.css"
               - "data/**"
               - "serve.json"
+              - "service-worker.js"
+              - "package-lock.json"
               - "vercel.json"
       - uses: actions/setup-node@v4
         with:
