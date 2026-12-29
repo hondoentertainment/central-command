@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    # The first branch is this repo's default and what Vercel ships.
+    branches: [codex/recommend-next-steps-for-site, main, master]
   pull_request:
-    branches: [main, master]
 
 jobs:
   lint:
@@ -57,6 +57,8 @@ jobs:
               - "styles.css"
               - "data/**"
               - "serve.json"
+              - "service-worker.js"
+              - "package-lock.json"
               - "vercel.json"
       - uses: actions/setup-node@v4
         with:

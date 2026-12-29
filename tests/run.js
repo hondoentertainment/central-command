@@ -25,6 +25,8 @@ const testFiles = [
   "integration-health.test.js",
   "sync-status.test.js",
   "task-reminders.test.js",
+  "repo-status.test.js",
+  "service-worker.test.js",
 ];
 
 let passed = 0;

@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "outputDirectory": ".",
   "installCommand": "npm ci --omit=dev",
   "buildCommand": "node scripts/build-firebase-config.js",
   "headers": [
@@ -46,6 +47,8 @@
     { "source": "/music", "destination": "/music.html" },
     { "source": "/movies", "destination": "/movies.html" },
     { "source": "/parties", "destination": "/parties.html" },
-    { "source": "/projects", "destination": "/projects.html" }
+    { "source": "/projects", "destination": "/projects.html" },
+    { "source": "/tasks", "destination": "/tasks.html" },
+    { "source": "/status", "destination": "/status.html" }
   ]
 }

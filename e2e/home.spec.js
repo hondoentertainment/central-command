@@ -26,7 +26,9 @@ async function waitForAppReady(page) {
 }
 
 test.describe('Central Command Home', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, context }) => {
+    // Launch targets are stand-ins, so the tests do not depend on another site.
+    await context.route('https://example.com/**', (route) => route.fulfill({ contentType: 'text/html', body: 'ok' }));
     await setupRoutes(page);
     await page.goto('/');
     await waitForAppReady(page);
