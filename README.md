@@ -1,6 +1,6 @@
 # Central Command
 
-**One place for the tools you reach for most.** A personal link launcher and operations hub.
+**A launcher that learns when you open what.** It puts the tools you usually open at this hour first, and turns the ones you open together into one click.
 
 ## What It Does
 
@@ -8,6 +8,9 @@ Central Command keeps tools (URLs, local paths, app protocols), quick links, pre
 
 ## Features
 
+- **Right Now** — Suggests the tools you usually open around this time, after three separate days of use. Notices groups you open together and offers to save them as a routine. All of it is worked out in your browser from a launch log that is never sent anywhere
+- **Routines** — Open several tools in order with one click. Browsers allow one new tab per click unless you allow pop-ups for the site, so the rest are offered one at a time
+- **Import bookmarks** — Start from the HTML file your browser exports. Pick folders; each becomes a category, and repeats are left out
 - **Command deck** — Full grid with search, category filters, and pinned tools
 - **Tool Registry** — Add, edit, and manage tools with custom URLs, icons, and shortcuts
 - **Category pages** — Sports, Games, Writing, Productivity, Agents, Music (Rolling Stone 500 → Spotify), and more
@@ -20,7 +23,7 @@ Central Command keeps tools (URLs, local paths, app protocols), quick links, pre
 
 ## Automatic Backup Loading
 
-- **`backup.json`** — Place a `backup.json` file in the project root (same format as Export backup). On first visit when storage is empty, the app auto-loads it. Add the file and deploy.
+- **`backup.json`** — Optional. Without it a new visitor gets the default starter pack. Place a `backup.json` file in the project root (same format as Export backup). On first visit when storage is empty, the app auto-loads it. Add the file and deploy.
 - **`?import=URL`** — Add `?import=https://example.com/backup.json` to the URL to fetch and import from a remote JSON file. Clears the query after import.
 
 ## Running Locally
@@ -120,6 +123,8 @@ Tests start a static server (`npx serve . -p 3000`) automatically. Ensure port 3
 | `index.html` | Shell, hero, spotlight, command deck |
 | `lib/` | `tool-model.js`, `storage.js`, `icons.js`, `nav.js`, `category-hub-page.js` |
 | `serve.json` | Local static-server rewrites (aligned with `vercel.json`) |
+| `lib/patterns.js` | Finds habits and routines in the launch log |
+| `lib/right-now.js` | The Right Now panel, routines and bookmark import |
 | `data/presets.js` | Preset packs, category options, tool factory |
 | `*.html` | Category pages (sports, games, writing, music, etc.) |
 | `manifest.json` | PWA manifest |

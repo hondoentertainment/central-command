@@ -1,4 +1,4 @@
-const CACHE_VERSION = 9;
+const CACHE_VERSION = 10;
 const CACHE_NAME = `central-command-v${CACHE_VERSION}`;
 
 const REMINDER_DB_NAME = "central-command.reminders";
@@ -60,6 +60,11 @@ const PRECACHE = [
   BASE + "/status.html",
   BASE + "/app-status.js",
   BASE + "/lib/repo-status.js",
+  BASE + "/lib/launch-log.js",
+  BASE + "/lib/patterns.js",
+  BASE + "/lib/routines.js",
+  BASE + "/lib/bookmarks.js",
+  BASE + "/lib/right-now.js",
   BASE + "/app-tasks.js",
   BASE + "/lib/tasks.js",
   BASE + "/lib/task-reminders.js",

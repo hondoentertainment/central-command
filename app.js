@@ -1,3 +1,6 @@
+import { trackLaunch } from "./lib/launch-log.js";
+import { setupRightNow } from "./lib/right-now.js";
+import { loadRoutines, sanitizeRoutines, saveRoutines } from "./lib/routines.js";
 import { ALL_PRESET_TOOLS, CATEGORY_OPTIONS, DEFAULT_TOOLS } from "./data/presets.js";
 import { getIconMarkup } from "./lib/icons.js";
 import { renderNav } from "./lib/nav.js";
@@ -5,13 +8,11 @@ import { fireLaunchHook, loadLaunchHookUrl, saveLaunchHookUrl } from "./lib/hook
 import {
   createFallbackMetadataMap,
   filterHistoryForTools,
-  getNextPinRank,
   hydrateTools,
   isValidLaunchTarget,
   movePinnedTool,
   normalizePinRanks,
   normalizeUrl,
-  recordLaunch,
   sanitizeLaunchHistory,
   sanitizeTool,
   sortTools,
@@ -132,12 +133,16 @@ const elements = {
   todayDashboard: document.querySelector("#todayDashboard"),
 };
 
+/** Set once the page is ready; see lib/right-now.js. */
+let rightNow = null;
+
 // --- Batch actions (delegated to module) ---
 const batch = createBatchActions({
   state,
   elements,
   render,
   updateStatusCards,
+  announce: announceStatus,
   saveTools: (tools) => saveStoredToolsSynced(normalizePinRanks(tools)),
   saveHistory: (history) => saveLaunchHistorySynced(history),
 });
@@ -246,18 +251,12 @@ async function initialize() {
   elements.scheduledExportCancelBtn?.addEventListener("click", closeScheduledExportDialog);
   elements.selectModeBtn?.addEventListener("click", () => {
     closeToolsMoreMenu();
-    toggleSelectMode();
+    batch.toggleSelectMode();
   });
   elements.surfacesSettingsBtn?.addEventListener("click", () => closeToolsMoreMenu());
   setupToolsMoreMenu();
-  elements.batchPinBtn?.addEventListener("click", batchPinSelected);
-  elements.batchDeleteBtn?.addEventListener("click", batchDeleteSelected);
-  elements.batchCategorySelect?.addEventListener("change", batchChangeCategory);
-  elements.batchDoneBtn?.addEventListener("click", exitSelectMode);
 
   document.addEventListener("keydown", handleGlobalShortcuts);
-  document.addEventListener("keydown", handleKeyboardShortcut);
-  document.addEventListener("keydown", handleToolGridKeydown);
   document.addEventListener("click", () => {
     document.querySelectorAll(".tool-card__more-menu").forEach((m) => { m.hidden = true; });
     document.querySelectorAll(".tool-card__more-trigger").forEach((b) => b.setAttribute("aria-expanded", "false"));
@@ -268,7 +267,6 @@ async function initialize() {
       document.querySelectorAll(".tool-card__more-trigger").forEach((b) => b.setAttribute("aria-expanded", "false"));
     }
   });
-  elements.selectModeBtn?.addEventListener("click", batch.toggleSelectMode);
   elements.batchPinBtn?.addEventListener("click", batch.batchPinSelected);
   elements.batchDeleteBtn?.addEventListener("click", batch.batchDeleteSelected);
   elements.batchCategorySelect?.addEventListener("change", batch.batchChangeCategory);
@@ -279,9 +277,29 @@ async function initialize() {
     getLaunchHistory: () => state.launchHistory,
     setLaunchHistory: (h) => { state.launchHistory = h; },
     saveLaunchHistory: (h) => saveLaunchHistorySynced(h),
-    onLaunch: updateStatusCards,
+    onLaunch: (tool) => {
+      updateStatusCards();
+      fireLaunchHook({ toolId: tool.id, toolName: tool.name, url: normalizeUrl(tool.url) });
+    },
   });
   setupToolGridKeydown(elements.toolGrid);
+
+  rightNow = setupRightNow({
+    getTools: () => state.tools,
+    recordLaunch: launched,
+    addTools: async (added) => {
+      state.tools = normalizePinRanks([...state.tools, ...added]);
+      await saveStoredToolsSynced(state.tools);
+      render();
+    },
+  });
+  // The command palette saves its own launches, so pick them up here.
+  window.addEventListener("central-command:launched", async () => {
+    const saved = await loadLaunchHistorySynced(sanitizeLaunchHistory);
+    state.launchHistory = filterHistoryForTools(saved, state.tools);
+    updateStatusCards();
+    rightNow.render();
+  });
 
   render();
   checkScheduledExport();
@@ -320,7 +338,7 @@ function handleGlobalShortcuts(event) {
     }
     if (state.selectMode) {
       event.preventDefault();
-      exitSelectMode();
+      batch.exitSelectMode();
       elements.selectModeBtn?.focus();
       return;
     }
@@ -754,6 +772,7 @@ async function handleImportBackup(event) {
     if (typeof payload?.notes === "string") {
       saveNotesSynced(payload.notes);
     }
+    if (Array.isArray(payload?.routines)) saveRoutines(sanitizeRoutines(payload.routines));
     render();
     updateStatusCards();
     showToast(`Imported ${importedTools.length} tools from ${file.name}.`, "success");
@@ -914,6 +933,7 @@ function checkScheduledExport() {
     tools: state.tools,
     notes: loadNotes(),
     launchHistory: state.launchHistory,
+    routines: loadRoutines(),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
@@ -935,6 +955,7 @@ async function handleCopyBackupToClipboard() {
     tools: state.tools,
     notes: loadNotes(),
     launchHistory: state.launchHistory,
+    routines: loadRoutines(),
   };
   try {
     await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
@@ -944,163 +965,9 @@ async function handleCopyBackupToClipboard() {
   }
 }
 
-function handleKeyboardShortcut(event) {
-  const active = document.activeElement;
-  const isEditable =
-    active &&
-    (active.tagName === "INPUT" ||
-      active.tagName === "TEXTAREA" ||
-      active.tagName === "SELECT" ||
-      active.isContentEditable);
-  if (isEditable) return;
-
-  const modifierHeld = event.ctrlKey || event.metaKey;
-  if (!modifierHeld) return;
-
-  const key = event.key?.toLowerCase?.();
-  if (!key || key.length > 1) return;
-
-  const shiftHeld = event.shiftKey;
-  const pinnedWithShortcuts = sortTools(
-    state.tools.filter((tool) => tool.pinned && tool.shortcutLabel && tool.shortcutLabel.trim())
-  );
-
-  const toolsMatchingKey = pinnedWithShortcuts.filter((tool) => {
-    const label = tool.shortcutLabel.trim();
-    const labelKey = label.length === 1 ? label.toLowerCase() : parseShortcutKey(label);
-    return labelKey === key;
-  });
-
-  const withExplicitShift = toolsMatchingKey.filter((t) => parseShortcutUsesShift(t.shortcutLabel));
-  const plain = toolsMatchingKey.filter((t) => !parseShortcutUsesShift(t.shortcutLabel));
-
-  let match = null;
-  if (shiftHeld) {
-    match = withExplicitShift[0] ?? plain[1] ?? plain[0];
-  } else {
-    match = plain[0] ?? null;
-  }
-
-  if (!match) return;
-
-  event.preventDefault();
-  state.launchHistory = recordLaunch(state.launchHistory, match.id);
-  saveLaunchHistorySynced(state.launchHistory);
-  updateStatusCards();
-
-  const url = normalizeUrl(match.url);
-  if (match.openMode === "same-tab") {
-    window.location.href = url;
-  } else {
-    window.open(url, "_blank", "noreferrer");
-  }
-  fireLaunchHook({ toolId: match.id, toolName: match.name, url });
-}
-
-function parseShortcutKey(label) {
-  const parts = label.split(/[\s+]+/);
-  const last = parts[parts.length - 1];
-  return last?.length === 1 ? last.toLowerCase() : null;
-}
-
-function parseShortcutUsesShift(label) {
-  const lower = label.toLowerCase();
-  return lower.includes("shift");
-}
-
-function handleToolGridKeydown(event) {
-  const active = document.activeElement;
-  if (
-    !active ||
-    active.tagName === "INPUT" ||
-    active.tagName === "TEXTAREA" ||
-    active.tagName === "SELECT" ||
-    active.isContentEditable
-  ) {
-    return;
-  }
-
-  if (!elements.toolGrid?.contains(active)) return;
-  const currentCard = active.classList?.contains("tool-card") ? active : active.closest(".tool-card");
-  if (!currentCard) return;
-
-  const key = event.key;
-  if (key === "Enter") {
-    if (active === currentCard) {
-      const launchBtn = currentCard.querySelector(".launch-button");
-      if (launchBtn) {
-        event.preventDefault();
-        launchBtn.click();
-      }
-    }
-    return;
-  }
-
-  const dirs = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 };
-  const step = dirs[key];
-  if (step === undefined) return;
-
-  const visibleTools = getVisibleTools();
-  if (visibleTools.length === 0) return;
-
-  const isVirtualized = visibleTools.length >= VIRTUALIZE_THRESHOLD;
-  const cards = [...elements.toolGrid.querySelectorAll(".tool-card")];
-
-  let currentIndex;
-  let cols;
-  if (isVirtualized) {
-    const idxAttr = currentCard.dataset?.index;
-    if (idxAttr === undefined) return;
-    currentIndex = parseInt(idxAttr, 10);
-    cols = state.virtual.cols;
-  } else {
-    if (cards.length === 0) return;
-    currentIndex = cards.indexOf(currentCard);
-    if (currentIndex === -1) return;
-    const rect = elements.toolGrid.getBoundingClientRect();
-    const firstCardRect = cards[0].getBoundingClientRect();
-    const gap = 16;
-    const cardWidth = firstCardRect.width + gap;
-    cols = Math.max(1, Math.floor(rect.width / cardWidth));
-  }
-
-  const layout = getLayoutMode();
-
-  let nextIndex;
-  if (key === "ArrowUp" || key === "ArrowDown") {
-    nextIndex = currentIndex + step * cols;
-  } else {
-    nextIndex = currentIndex + step;
-  }
-  nextIndex = Math.max(0, Math.min(nextIndex, visibleTools.length - 1));
-  if (nextIndex === currentIndex) return;
-
-  event.preventDefault();
-
-  if (isVirtualized) {
-    const wrap = elements.toolGridScrollWrap;
-    const rowHeight = ROW_HEIGHT[layout] ?? ROW_HEIGHT.grid;
-    const targetRow = Math.floor(nextIndex / cols);
-    const targetScrollTop = Math.max(0, targetRow * rowHeight - rowHeight * 0.5);
-    wrap.scrollTop = targetScrollTop;
-    state.virtual.focusIndex = nextIndex;
-    computeVirtualVisibleRange(visibleTools);
-    renderVirtualizedCards(visibleTools);
-    requestAnimationFrame(() => {
-      const view = elements.toolGrid?.querySelector(".tool-grid__view");
-      const focusCard = view?.querySelector(`[data-index="${nextIndex}"]`);
-      if (focusCard) focusCard.focus();
-      state.virtual.focusIndex = null;
-    });
-  } else {
-    const cards = [...elements.toolGrid.querySelectorAll(".tool-card")];
-    if (cards[nextIndex]) cards[nextIndex].focus();
-  }
-}
-
 function render() {
+  rightNow?.render();
   renderHeroQuickLinks();
-  renderTodayDashboard();
   renderSpotlight();
   renderFilters();
   renderCards();
@@ -1111,7 +978,7 @@ function renderTodayDashboard() {
   const container = elements.todayDashboard;
   if (!container) return;
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = localDate();
 
   // Load tasks
   let tasks = [];
@@ -1143,7 +1010,7 @@ function renderTodayDashboard() {
 
   // Tools launched today (from launch history)
   const launchedToday = state.launchHistory.filter(
-    (entry) => entry.timestamp && entry.timestamp.slice(0, 10) === todayStr
+    (entry) => localDate(new Date(entry.launchedAt)) === todayStr
   );
 
   // Priority color map
@@ -1395,7 +1262,7 @@ function createCardElement(tool, pinnedIds, opts = {}) {
       selectCheckbox.addEventListener("change", () => {
         if (selectCheckbox.checked) state.selectedToolIds.add(tool.id);
         else state.selectedToolIds.delete(tool.id);
-        updateBatchActionBar();
+        batch.updateBatchActionBar();
       });
     }
     card.querySelector(".tool-card__actions")?.classList.add("is-hidden");
@@ -1584,7 +1451,7 @@ function renderCards() {
     return;
   }
 
-  updateBatchActionBar();
+  batch.updateBatchActionBar();
 
   const pinnedIds = sortTools(state.tools)
     .filter((tool) => tool.pinned)
@@ -1640,104 +1507,12 @@ function announceStatus(message) {
   });
 }
 
-function toggleSelectMode() {
-  state.selectMode = !state.selectMode;
-  if (!state.selectMode) {
-    state.selectedToolIds.clear();
-    exitSelectMode();
-    return;
-  }
-  elements.batchActionBar.hidden = false;
-  elements.selectModeBtn.textContent = "Done";
-  announceStatus("Select mode. Use checkboxes to select tools, then use bulk actions.");
-  render();
-}
-
-function exitSelectMode() {
-  state.selectMode = false;
-  state.selectedToolIds.clear();
-  elements.batchActionBar.hidden = true;
-  elements.selectModeBtn.textContent = "Select";
-  announceStatus("Select mode closed.");
-  render();
-}
-
-function updateBatchActionBar() {
-  if (!elements.batchActionBar || !elements.batchSelectedCount) return;
-  elements.batchSelectedCount.textContent = String(state.selectedToolIds.size);
-  const hasSelection = state.selectedToolIds.size > 0;
-  elements.batchPinBtn.disabled = !hasSelection;
-  elements.batchDeleteBtn.disabled = !hasSelection;
-  elements.batchCategorySelect.disabled = !hasSelection;
-
-  const customCats = loadCustomCategories();
-  const categories = [...new Set([...CATEGORY_OPTIONS, ...customCats, ...state.tools.map((t) => t.category)].sort())];
-  const currentVal = elements.batchCategorySelect.value;
-  elements.batchCategorySelect.innerHTML = '<option value="">Change category…</option>';
-  categories.forEach((cat) => {
-    const opt = document.createElement("option");
-    opt.value = cat;
-    opt.textContent = cat;
-    elements.batchCategorySelect.appendChild(opt);
-  });
-  elements.batchCategorySelect.value = currentVal && categories.includes(currentVal) ? currentVal : "";
-}
-
-function batchPinSelected() {
-  const ids = [...state.selectedToolIds];
-  if (ids.length === 0) return;
-  let nextRank = getNextPinRank(state.tools);
-  state.tools = state.tools.map((tool) => {
-    if (!ids.includes(tool.id)) return tool;
-    return { ...tool, pinned: true, pinRank: nextRank++ };
-  });
-  state.tools = normalizePinRanks(state.tools);
-  saveStoredToolsSynced(state.tools);
-  state.selectedToolIds.clear();
-  announceStatus(`${ids.length} tool(s) pinned.`);
-  render();
-  updateStatusCards();
-}
-
-async function batchDeleteSelected() {
-  const ids = [...state.selectedToolIds];
-  if (ids.length === 0) return;
-  const confirmed = await showConfirmDialog({
-    title: `Delete ${ids.length} tool(s)?`,
-    message: "Selected tools will be permanently removed. This cannot be undone.",
-    confirmLabel: "Delete all",
-    destructive: true,
-  });
-  if (!confirmed) return;
-  state.tools = state.tools.filter((t) => !ids.includes(t.id));
-  state.launchHistory = filterHistoryForTools(state.launchHistory, state.tools);
-  saveStoredToolsSynced(state.tools);
-  saveLaunchHistorySynced(state.launchHistory);
-  state.selectedToolIds.clear();
-  announceStatus(`${ids.length} tool(s) deleted.`);
-  exitSelectMode();
-  updateStatusCards();
-}
-
-function batchChangeCategory() {
-  const newCategory = elements.batchCategorySelect?.value?.trim();
-  if (!newCategory) return;
-  const ids = [...state.selectedToolIds];
-  if (ids.length === 0) return;
-  state.tools = state.tools.map((tool) =>
-    ids.includes(tool.id) ? { ...tool, category: newCategory } : tool
-  );
-  saveStoredToolsSynced(state.tools);
-  state.selectedToolIds.clear();
-  elements.batchCategorySelect.value = "";
-  render();
-}
-
 function updateStatusCards() {
   elements.toolCount.textContent = String(state.tools.length);
   elements.pinnedCount.textContent = String(state.tools.filter((tool) => tool.pinned).length);
   const launchTotal = state.launchHistory.reduce((sum, entry) => sum + entry.count, 0);
   elements.recentLaunchCount.textContent = String(launchTotal);
+  renderTodayDashboard();
 }
 
 function applyLaunchBehavior(element, tool, label = `Open ${tool.name}`) {
@@ -1753,10 +1528,21 @@ function applyLaunchBehavior(element, tool, label = `Open ${tool.name}`) {
   }
 
   element.addEventListener("click", () => {
-    state.launchHistory = recordLaunch(state.launchHistory, tool.id);
-    saveLaunchHistorySynced(state.launchHistory);
-    updateStatusCards();
+    launched(tool);
+    rightNow?.render();
   });
+}
+
+function launched(tool) {
+  state.launchHistory = trackLaunch(state.launchHistory, tool.id);
+  saveLaunchHistorySynced(state.launchHistory);
+  updateStatusCards();
+  fireLaunchHook({ toolId: tool.id, toolName: tool.name, url: normalizeUrl(tool.url) });
+}
+
+/** The user's own date, not the date in Greenwich. */
+function localDate(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 function createInlineEmptyState(message) {

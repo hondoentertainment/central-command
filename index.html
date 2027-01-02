@@ -69,6 +69,21 @@
         </div>
       </header>
 
+      <section class="panel panel--now" id="rightNowSection" aria-labelledby="rightNowHeading">
+        <div class="panel__header">
+          <div>
+            <p class="eyebrow">Right Now</p>
+            <h2 id="rightNowHeading">What you usually open</h2>
+          </div>
+          <div class="panel__header-actions">
+            <button type="button" id="newRoutineBtn" class="ghost-button">New routine</button>
+            <button type="button" id="importBookmarksBtn" class="ghost-button">Import bookmarks</button>
+          </div>
+        </div>
+        <div id="rightNow" class="right-now" aria-live="polite"></div>
+        <input type="file" id="bookmarksInput" accept=".html,.htm,text/html" hidden aria-label="Bookmarks file" />
+      </section>
+
       <section class="panel panel--today" id="todaySection">
         <div class="panel__header">
           <div>
@@ -224,6 +239,38 @@
       </div>
     </div>
 
+
+    <dialog id="routineDialog" class="sheet" aria-labelledby="routineDialogTitle">
+      <form method="dialog" id="routineForm">
+        <h3 id="routineDialogTitle">New routine</h3>
+        <label class="stacked-label" for="routineName">Name</label>
+        <input id="routineName" type="text" maxlength="60" required placeholder="Weekday mornings" />
+        <fieldset class="sheet__list">
+          <legend>Tools, opened in the order you tick them</legend>
+          <div id="routineTools"></div>
+        </fieldset>
+        <p id="routineError" class="sheet__error" role="alert"></p>
+        <div class="sheet__actions">
+          <button type="submit" class="primary-button">Save routine</button>
+          <button type="button" class="ghost-button" data-close>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="bookmarksDialog" class="sheet" aria-labelledby="bookmarksDialogTitle">
+      <form method="dialog" id="bookmarksForm">
+        <h3 id="bookmarksDialogTitle">Import bookmarks</h3>
+        <p id="bookmarksSummary"></p>
+        <fieldset class="sheet__list">
+          <legend>Folders to add</legend>
+          <div id="bookmarkFolders"></div>
+        </fieldset>
+        <div class="sheet__actions">
+          <button type="submit" id="bookmarksAddBtn" class="primary-button">Add to deck</button>
+          <button type="button" class="ghost-button" data-close>Cancel</button>
+        </div>
+      </form>
+    </dialog>
 
     <template id="toolCardTemplate">
       <article class="tool-card">

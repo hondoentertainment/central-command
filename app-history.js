@@ -1,3 +1,4 @@
+import { clearLaunchLog, trackLaunch } from "./lib/launch-log.js";
 import { fireLaunchHook } from "./lib/hooks.js";
 import { showConfirmDialog } from "./lib/confirm-dialog.js";
 import { renderNav } from "./lib/nav.js";
@@ -7,7 +8,6 @@ import {
   formatLaunchTime,
   normalizePinRanks,
   normalizeUrl,
-  recordLaunch,
   sanitizeLaunchHistory,
 } from "./lib/tool-model.js";
 import {
@@ -109,7 +109,7 @@ function renderLaunchHistory() {
     link.append(title, meta);
 
     link.addEventListener("click", () => {
-      state.launchHistory = recordLaunch(state.launchHistory, tool.id);
+      state.launchHistory = trackLaunch(state.launchHistory, tool.id);
       saveLaunchHistorySynced(state.launchHistory);
       fireLaunchHook({ toolId: tool.id, toolName: tool.name, url: normalizeUrl(tool.url) });
       if (tool.openMode === "new-tab") renderLaunchHistory();
@@ -129,13 +129,14 @@ async function clearLaunchHistory() {
 
   const confirmed = await showConfirmDialog({
     title: "Clear launch history?",
-    message: "All recent launch records will be removed.",
+    message: "All recent launch records will be removed, including the ones behind suggestions on Home.",
     confirmLabel: "Clear history",
     destructive: true,
   });
   if (!confirmed) return;
 
   state.launchHistory = [];
+  clearLaunchLog();
   saveLaunchHistorySynced(state.launchHistory);
   renderLaunchHistory();
 }

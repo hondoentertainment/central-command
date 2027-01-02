@@ -1,3 +1,4 @@
+import { loadRoutines, sanitizeRoutines, saveRoutines } from "./lib/routines.js";
 import { ALL_PRESET_TOOLS, CATEGORY_OPTIONS, DEFAULT_TOOLS, PRESET_PACKS } from "./data/presets.js";
 import { showConfirmDialog, showPromptDialog } from "./lib/confirm-dialog.js";
 import { ICON_OPTIONS } from "./lib/icons.js";
@@ -346,6 +347,7 @@ function exportBackup() {
     tools: state.tools,
     notes: loadNotes(),
     launchHistory: state.launchHistory,
+    routines: loadRoutines(),
   };
 
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -414,6 +416,7 @@ async function handleImport(event) {
     if (typeof payload?.notes === "string") {
       saveNotesSynced(payload.notes);
     }
+    if (Array.isArray(payload?.routines)) saveRoutines(sanitizeRoutines(payload.routines));
 
     renderCategoryOptions();
     resetForm({ preserveMessage: true });
