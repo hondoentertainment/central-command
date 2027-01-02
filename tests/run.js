@@ -26,6 +26,9 @@ const testFiles = [
   "sync-status.test.js",
   "task-reminders.test.js",
   "repo-status.test.js",
+  "patterns.test.js",
+  "routines.test.js",
+  "bookmarks.test.js",
   "service-worker.test.js",
 ];
 
